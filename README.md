@@ -32,3 +32,7 @@ Cards show the true effect, the estimate without the confounder from the formula
 - One confounder, linear effects, normal variables, no measurement error.
 - The "sample" numbers come from one fixed seed, so they show one possible sample, not an average.
 - Controlling for Z works here only because Z is measured perfectly.
+
+## My extension
+- Added a card "Bias (without Z - true effect)" = formula estimate minus true effect = g x rho.
+- Number check: start (b .2, g .3, rho .4, n 300) -> bias 0.12; b 0, g .5, rho .6, n 500 -> bias 0.3.
