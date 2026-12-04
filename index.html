@@ -172,7 +172,7 @@ const SIM = {
         { label: "Bias (without Z - true effect)", value: round(naiveFormula - p.b, 2), note: "g x rho" }
       ],
       chart: {
-        type: "line", title: "Estimated effect of X on Y when Z is left out", xLabel: "Confounder's correlation with X", yLabel: "Estimated effect",
+        type: "line", title: "Estimate of X on Y when the confounder Z is left out (by Z's correlation with X)", xLabel: "Confounder's correlation with X", yLabel: "Estimated effect of X on Y",
         x: rhos,
         series: [
           { name: "Formula: b + g x rho", values: formulaLine },
