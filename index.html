@@ -1,0 +1,316 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>My simulation</title>
+<!--
+  META-SCIENCE SIMULATION (PolyU hackathon, December 2026). One file = the whole website.
+
+  HOW THIS FILE WORKS
+  - Everything you (or the AI) change is in ONE place: the  const SIM = { ... }  block below, between the
+    marker lines "EDIT BELOW" and "EDIT ABOVE".
+  - The last script (it starts with "DO NOT EDIT BELOW THIS LINE") draws the page: sliders, chart, cards,
+    presets, takeaway and methods box. Leave it alone.
+  - See it: double-click this file (it opens in your web browser). After each change, reload the tab
+    (F5 on Windows, Cmd+R on a Mac).
+  - Online: Vercel shows this same file as your website (it is called index.html for that reason).
+
+  THE SIM BLOCK HAS THESE PARTS
+    meta         title, the question the simulation answers, author
+    inputs       the sliders: id, label, min, max, step, value (start value), unit, help
+    presets      2-4 named starting points; each sets some slider values; note = where the values come from
+    calculate(p) THE MODEL. Gets the slider values as p (e.g. p.n) and returns:
+                   { cards: [{label, value, note}],
+                     chart: { type: "line" or "bar", title, xLabel, yLabel,
+                              x: [labels or numbers], series: [{name, values: [...]}] } }
+    takeaway(p, r) one or two plain sentences about what the result means (r = what calculate returned);
+                 it must stay TRUE for every slider setting
+    methodology  how: one paragraph; assumptions: a list; references: a list of real, checkable sources
+
+  HELPERS YOU CAN USE INSIDE calculate (already written and tested):
+    makeRng(seed)   -> a function returning a random number between 0 and 1, the same every time for the same seed
+    randNormal(rng) -> a random number from a normal distribution (mean 0, SD 1)
+    normCdf(z)      -> the probability that a standard normal value is below z
+    normInv(p)      -> the z value with normCdf(z) = p
+    round(x, d)     -> x rounded to d decimals
+    range(a, b, step) -> [a, a+step, ..., b]
+    mean(xs), sd(xs), corr(xs, ys) -> mean, standard deviation (n-1), Pearson correlation
+-->
+<style>
+  :root { --ink:#1c1917; --ink2:#57534e; --line:#e7e5e4; --bg:#fafaf9; --card:#fff; --accent:#b45309; --accent2:#1d4ed8; }
+  * { box-sizing: border-box; }
+  body { margin:0; font-family: Georgia, "Times New Roman", serif; background:var(--bg); color:var(--ink); }
+  header { padding:28px 32px 8px; max-width:1200px; margin:auto; }
+  header h1 { margin:0 0 6px; font-size:30px; }
+  header p { margin:0; color:var(--ink2); font-size:18px; }
+  .tag { display:inline-block; font:12px/1 system-ui, sans-serif; letter-spacing:.06em; text-transform:uppercase; color:var(--accent); margin-bottom:8px; }
+  main { display:grid; grid-template-columns: 320px 1fr; gap:24px; padding:16px 32px 40px; max-width:1200px; margin:auto; }
+  @media (max-width: 860px) { main { grid-template-columns: 1fr; } }
+  .panel { background:var(--card); border:1px solid var(--line); border-radius:12px; padding:18px; }
+  .panel h2 { font:600 13px/1 system-ui, sans-serif; letter-spacing:.06em; text-transform:uppercase; color:var(--ink2); margin:0 0 14px; }
+  .input { margin-bottom:18px; font-family: system-ui, sans-serif; }
+  .input label { display:flex; justify-content:space-between; font-size:14px; font-weight:600; }
+  .input .val { color:var(--accent); font-variant-numeric: tabular-nums; }
+  .input input[type=range] { width:100%; accent-color: var(--accent); }
+  .input .help { font-size:12px; color:var(--ink2); margin-top:2px; }
+  .presets { display:flex; flex-wrap:wrap; gap:8px; margin-bottom:16px; }
+  .presets button { font:13px system-ui, sans-serif; padding:6px 10px; border-radius:999px; border:1px solid var(--line); background:#fff; cursor:pointer; }
+  .presets button:hover, .presets button.on { border-color:var(--accent); color:var(--accent); }
+  .preset-note { font:13px system-ui, sans-serif; color:var(--ink2); min-height:18px; margin:-6px 0 12px; }
+  .cards { display:grid; grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); gap:12px; margin-bottom:16px; }
+  .card { background:var(--card); border:1px solid var(--line); border-radius:12px; padding:14px; }
+  .card .l { font:12px system-ui, sans-serif; color:var(--ink2); text-transform:uppercase; letter-spacing:.05em; }
+  .card .v { font-size:28px; margin-top:4px; font-variant-numeric: tabular-nums; }
+  .card .n { font:12px system-ui, sans-serif; color:var(--ink2); margin-top:2px; }
+  .takeaway { border-left:4px solid var(--accent); background:#fffbeb; padding:12px 16px; border-radius:6px; font-size:18px; margin:16px 0; }
+  details { margin-top:16px; font-family: system-ui, sans-serif; font-size:14px; line-height:1.5; }
+  summary { cursor:pointer; font-weight:600; }
+  svg text { font-family: system-ui, sans-serif; font-size:12px; fill: var(--ink2); }
+  .legend { font:13px system-ui, sans-serif; display:flex; gap:16px; flex-wrap:wrap; margin-top:4px; }
+  .legend span::before { content:""; display:inline-block; width:12px; height:12px; border-radius:3px; margin-right:6px; vertical-align:-1px; background:var(--c); }
+  .error { background:#fef2f2; border:1px solid #fecaca; color:#991b1b; padding:12px; border-radius:8px; font:14px system-ui, sans-serif; white-space:pre-wrap; }
+  .reset { font:13px system-ui, sans-serif; padding:6px 10px; border-radius:8px; border:1px solid var(--line); background:#fff; cursor:pointer; margin-bottom:12px; }
+  footer { max-width:1200px; margin:auto; padding:0 32px 32px; font:12px system-ui, sans-serif; color:var(--ink2); }
+</style>
+<script>
+// Shows an error that stops the page from starting (for example a typo in the SIM block) on the page itself.
+window.addEventListener("error", function (e) {
+  if (window.__shownStartError) return; window.__shownStartError = true;
+  var show = function () { var d = document.createElement("div"); d.className = "error"; d.style.margin = "16px 32px";
+    d.textContent = "The page could not start because of an error in the SIM block:\n" + e.message + (e.lineno ? "  (line " + e.lineno + " of index.html)" : "") + "\n\nCopy this message into OpenCode and ask it to fix the problem. Change only the SIM block.";
+    document.body.prepend(d); };
+  if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", show); else show();
+});
+</script>
+</head>
+<body>
+<header>
+  <div class="tag" id="platform"></div>
+  <h1 id="title"></h1>
+  <p id="question"></p>
+</header>
+<main>
+  <section class="panel"><h2>Settings</h2><button id="reset" class="reset">↺ Reset to start values</button><div class="presets" id="presets"></div><div class="preset-note" id="presetNote"></div><div id="inputs"></div></section>
+  <section>
+    <div class="cards" id="cards"></div>
+    <div class="panel"><h2 id="chartTitle">Chart</h2><div id="chart"></div><div class="legend" id="legend"></div></div>
+    <div class="takeaway" id="takeaway"></div>
+    <details open><summary>How this simulation works</summary><div id="method"></div></details>
+  </section>
+</main>
+<footer id="footer"></footer>
+
+<script>
+// ===== EDIT BELOW ===========================================================================
+// Omitted-variable bias: Y = b*X + g*Z + noise, and X is correlated with Z. Regressing Y on X alone gives b + g*rho.
+// All variables are standardized (X and Z have variance 1). The page shows the formula next to a simulated sample
+// (fixed seed), so you can see sampling noise on top of the bias.
+const SIM = {
+  meta: {
+    title: "Omitted-variable bias",
+    question: "How wrong is a 'causal' coefficient when one confounder is left out of the model?",
+    platform: "Meta-science simulation",
+    author: "PolyU hackathon starter"
+  },
+  inputs: [
+    { id: "b", label: "True effect of X on Y", min: 0, max: 0.5, step: 0.05, value: 0.2, unit: "", help: "The real causal effect (standardized)." },
+    { id: "g", label: "Confounder's effect on Y", min: -0.6, max: 0.6, step: 0.05, value: 0.3, unit: "", help: "How strongly the omitted variable Z drives Y." },
+    { id: "rho", label: "Confounder's correlation with X", min: 0, max: 0.8, step: 0.05, value: 0.4, unit: "", help: "How strongly Z goes together with X. At 0 there is no bias." },
+    { id: "n", label: "Sample size", min: 50, max: 2000, step: 50, value: 300, unit: "", help: "Size of the simulated sample (fixed random seed)." }
+  ],
+  presets: [
+    { name: "No confounding", values: { b: 0.2, g: 0.3, rho: 0, n: 300 }, note: "Illustrative: Z is unrelated to X, so omitting it causes no bias." },
+    { name: "Confounder as large as the effect", values: { b: 0.2, g: 0.4, rho: 0.5, n: 300 }, note: "Illustrative: the bias (0.2) equals the true effect." },
+    { name: "No true effect, strong confounder", values: { b: 0, g: 0.5, rho: 0.6, n: 500 }, note: "Illustrative: X does nothing, yet the naive regression finds an effect." }
+  ],
+  calculate(p) {
+    // 1. Formula: with var(X) = 1 the naive slope is b + g * cov(X, Z) = b + g * rho.
+    const naiveFormula = p.b + p.g * p.rho;
+
+    // One simulated sample for a given rho: Z ~ N(0,1), X = rho*Z + sqrt(1-rho^2)*u, Y = b*X + g*Z + noise (sd 1).
+    // Returns the naive slope (Y on X) and the slope of X when Z is also in the model.
+    function simulate(rho) {
+      const rng = makeRng(2024);
+      const xs = [], zs = [], ys = [];
+      for (let i = 0; i < p.n; i++) {
+        const z = randNormal(rng);
+        const u = randNormal(rng);
+        const x = rho * z + Math.sqrt(1 - rho * rho) * u;
+        const y = p.b * x + p.g * z + randNormal(rng);
+        xs.push(x); zs.push(z); ys.push(y);
+      }
+      const mx = mean(xs), mz = mean(zs), my = mean(ys);
+      let sxx = 0, szz = 0, sxz = 0, sxy = 0, szy = 0;
+      for (let i = 0; i < p.n; i++) {
+        const dx = xs[i] - mx, dz = zs[i] - mz, dy = ys[i] - my;
+        sxx += dx * dx; szz += dz * dz; sxz += dx * dz; sxy += dx * dy; szy += dz * dy;
+      }
+      const naive = sxy / sxx;
+      const adjusted = (sxy * szz - sxz * szy) / (sxx * szz - sxz * sxz);
+      return { naive: naive, adjusted: adjusted };
+    }
+
+    // 2. Chart: for each confounder strength rho, formula vs one simulated sample vs the truth.
+    const rhos = range(0, 0.8, 0.05);
+    const formulaLine = [], simLine = [], truth = [];
+    for (let i = 0; i < rhos.length; i++) {
+      formulaLine.push(round(p.b + p.g * rhos[i], 4));
+      simLine.push(round(simulate(rhos[i]).naive, 4));
+      truth.push(p.b);
+    }
+
+    // 3. Cards at the chosen rho.
+    const s = simulate(p.rho);
+    return {
+      naiveFormula, simNaive: s.naive, simAdjusted: s.adjusted,
+      cards: [
+        { label: "True effect", value: round(p.b, 2), note: "what we want to estimate" },
+        { label: "Estimate without Z (formula)", value: round(naiveFormula, 2), note: "b + g x rho" },
+        { label: "Estimate without Z (sample)", value: round(s.naive, 2), note: "n = " + p.n + ", fixed seed" },
+        { label: "Estimate with Z in the model", value: round(s.adjusted, 2), note: "same sample" }
+      ],
+      chart: {
+        type: "line", title: "Estimated effect of X on Y when Z is left out", xLabel: "Confounder's correlation with X", yLabel: "Estimated effect",
+        x: rhos,
+        series: [
+          { name: "Formula: b + g x rho", values: formulaLine },
+          { name: "Simulated sample (no Z)", values: simLine },
+          { name: "True effect b", values: truth }
+        ]
+      }
+    };
+  },
+  takeaway(p, r) {
+    const bias = round(r.naiveFormula - p.b, 2);
+    if (Math.abs(bias) < 0.005) {
+      return "With these settings the omitted variable adds no bias: the estimate without Z equals the true effect (" + round(p.b, 2) + ") in expectation; any gap in the sample is sampling noise.";
+    }
+    return "Leaving Z out moves the estimate from the true " + round(p.b, 2) + " to " + round(r.naiveFormula, 2) + " (bias " + bias + "); the sample gives " + round(r.simNaive, 2) + ", and adding Z brings it back to " + round(r.simAdjusted, 2) + ".";
+  },
+  methodology: {
+    how: "Standardized variables: Z has variance 1, X = rho*Z + noise (variance 1), and Y = b*X + g*Z + noise with residual SD 1. Regressing Y on X alone gives, in expectation, b + g*cov(X,Z)/var(X) = b + g*rho. The page also simulates one sample of n people with a fixed random seed and fits both regressions by least squares, so the estimate differs from the formula by sampling error. The chart repeats this over rho.",
+    assumptions: [
+      "One omitted confounder, linear effects, normally distributed variables.",
+      "X and Z are standardized (variance 1), so the bias is exactly g times rho.",
+      "Residual noise has SD 1 and does not depend on X or Z.",
+      "With Z in the model the estimate targets b only if Z is measured without error; here it is."
+    ],
+    references: [
+      "Antonakis, J., Bendahan, S., Jacquart, P., & Lalive, R. (2010). On making causal claims: A review and recommendations. The Leadership Quarterly, 21(6), 1086-1120. https://doi.org/10.1016/j.leaqua.2010.10.010"
+    ]
+  }
+};
+// ===== EDIT ABOVE ===========================================================================
+</script>
+
+<script>
+// ===== DO NOT EDIT BELOW THIS LINE ==========================================================
+function makeRng(seed) { let a = (seed >>> 0) || 1; return function () { a |= 0; a = (a + 0x6D2B79F5) | 0; let t = Math.imul(a ^ (a >>> 15), 1 | a); t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return ((t ^ (t >>> 14)) >>> 0) / 4294967296; }; }
+function randNormal(rng) { let u = 0, v = 0; while (u === 0) u = rng(); while (v === 0) v = rng(); return Math.sqrt(-2 * Math.log(u)) * Math.cos(2 * Math.PI * v); }
+function normCdf(z) { if (z === 0) return 0.5; const t = 1 / (1 + 0.2316419 * Math.abs(z)); const d = 0.3989422804014327 * Math.exp(-z * z / 2); const p = d * t * (0.31938153 + t * (-0.356563782 + t * (1.781477937 + t * (-1.821255978 + t * 1.330274429)))); return z > 0 ? 1 - p : p; }
+function round(x, d = 0) { const f = Math.pow(10, d); return Math.round(x * f) / f; }
+function range(a, b, step = 1) { const out = []; for (let v = a; v <= b + 1e-9; v += step) out.push(round(v, 10)); return out; }
+function normInv(p) { if (p <= 0) return -Infinity; if (p >= 1) return Infinity; const a = [-39.69683028665376, 220.9460984245205, -275.9285104469687, 138.357751867269, -30.66479806614716, 2.506628277459239], b = [-54.47609879822406, 161.5858368580409, -155.6989798598866, 66.80131188771972, -13.28068155288572], c = [-0.007784894002430293, -0.3223964580411365, -2.400758277161838, -2.549732539343734, 4.374664141464968, 2.938163982698783], d = [0.007784695709041462, 0.3224671290700398, 2.445134137142996, 3.754408661907416], pl = 0.02425; let q, r; if (p < pl) { q = Math.sqrt(-2 * Math.log(p)); return (((((c[0] * q + c[1]) * q + c[2]) * q + c[3]) * q + c[4]) * q + c[5]) / ((((d[0] * q + d[1]) * q + d[2]) * q + d[3]) * q + 1); } if (p > 1 - pl) { q = Math.sqrt(-2 * Math.log(1 - p)); return -(((((c[0] * q + c[1]) * q + c[2]) * q + c[3]) * q + c[4]) * q + c[5]) / ((((d[0] * q + d[1]) * q + d[2]) * q + d[3]) * q + 1); } q = p - 0.5; r = q * q; return (((((a[0] * r + a[1]) * r + a[2]) * r + a[3]) * r + a[4]) * r + a[5]) * q / (((((b[0] * r + b[1]) * r + b[2]) * r + b[3]) * r + b[4]) * r + 1); }
+function mean(xs) { return xs.reduce((s, v) => s + v, 0) / xs.length; }
+function sd(xs) { const m = mean(xs); return Math.sqrt(xs.reduce((s, v) => s + (v - m) * (v - m), 0) / (xs.length - 1)); }
+function corr(xs, ys) { const mx = mean(xs), my = mean(ys); let sxy = 0, sxx = 0, syy = 0; for (let i = 0; i < xs.length; i++) { const dx = xs[i] - mx, dy = ys[i] - my; sxy += dx * dy; sxx += dx * dx; syy += dy * dy; } return sxy / Math.sqrt(sxx * syy); }
+
+const COLORS = ["#b45309", "#1d4ed8", "#15803d", "#7c3aed", "#be123c", "#0e7490"];
+const state = {};
+const $ = id => document.getElementById(id);
+function esc(s) { return String(s).replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c])); }
+function fmtFull(v) { return typeof v === "number" ? v.toLocaleString("en", { maximumFractionDigits: 3 }) : String(v); }
+function fmt(v) { if (typeof v !== "number") return String(v); const a = Math.abs(v); if (a >= 1e6) return round(v / 1e6, 1) + "M"; if (a >= 1e4) return round(v / 1e3, 0) + "k"; if (a >= 100) return round(v, 0).toString(); if (a >= 1) return round(v, 1).toString(); return round(v, 3).toString(); }
+
+function niceTicks(lo, hi, n = 5) {
+  if (hi === lo) { hi = lo + 1; }
+  const span = hi - lo, step0 = span / n, mag = Math.pow(10, Math.floor(Math.log10(step0)));
+  const step = [1, 2, 2.5, 5, 10].map(m => m * mag).find(s => s >= step0) || 10 * mag;
+  const ticks = []; for (let v = Math.floor(lo / step) * step; v <= hi + step * 1e-9; v += step) ticks.push(round(v, 10));
+  return ticks;
+}
+
+function drawChart(chart) {
+  const W = 760, H = 360, L = 64, R = 16, T = 16, B = 52;
+  const iw = W - L - R, ih = H - T - B;
+  const all = chart.series.flatMap(s => s.values).filter(v => Number.isFinite(v));
+  let lo = Math.min(0, ...all), hi = Math.max(...all);
+  if (chart.yMin !== undefined) lo = chart.yMin; if (chart.yMax !== undefined) hi = chart.yMax;
+  const ticks = niceTicks(lo, hi); lo = Math.min(lo, ticks[0]); hi = Math.max(hi, ticks[ticks.length - 1]);
+  const y = v => T + ih - (v - lo) / (hi - lo || 1) * ih;
+  let s = `<svg viewBox="0 0 ${W} ${H}" width="100%" role="img" aria-label="${esc(chart.title || "chart")}">`;
+  ticks.forEach(t => { s += `<line x1="${L}" x2="${W - R}" y1="${y(t)}" y2="${y(t)}" stroke="#e7e5e4"/><text x="${L - 8}" y="${y(t) + 4}" text-anchor="end">${fmt(t)}</text>`; });
+  const n = chart.x.length;
+  const labelEvery = Math.max(1, Math.ceil(n / 12));
+  if (chart.type === "bar") {
+    const k = chart.series.length, gw = iw / n, bw = Math.max(2, (gw * 0.8) / k);
+    chart.x.forEach((xl, i) => {
+      chart.series.forEach((ser, j) => {
+        const v = ser.values[i]; if (!Number.isFinite(v)) return;
+        const x0 = L + i * gw + gw * 0.1 + j * bw, y0 = y(Math.max(v, 0)), y1 = y(Math.min(v, 0));
+        s += `<rect x="${x0}" y="${y0}" width="${bw - 1}" height="${Math.max(0.5, y1 - y0)}" fill="${COLORS[j % 6]}" rx="2"><title>${esc(ser.name)} · ${esc(xl)}: ${fmtFull(v)}</title></rect>`;
+      });
+      if (i % labelEvery === 0) s += `<text x="${L + i * gw + gw / 2}" y="${H - B + 18}" text-anchor="middle">${esc(xl)}</text>`;
+    });
+  } else {
+    const xs = chart.x.map(Number), numeric = xs.every(Number.isFinite);
+    const xmin = numeric ? Math.min(...xs) : 0, xmax = numeric ? Math.max(...xs) : n - 1;
+    const xp = i => L + ((numeric ? xs[i] : i) - xmin) / ((xmax - xmin) || 1) * iw;
+    chart.series.forEach((ser, j) => {
+      const pts = ser.values.map((v, i) => Number.isFinite(v) ? `${xp(i)},${y(v)}` : null).filter(Boolean).join(" ");
+      s += `<polyline points="${pts}" fill="none" stroke="${COLORS[j % 6]}" stroke-width="2.5" stroke-linejoin="round"/>`;
+      if (n <= 120) ser.values.forEach((v, i) => { if (Number.isFinite(v)) s += `<circle cx="${xp(i)}" cy="${y(v)}" r="5" fill="${COLORS[j % 6]}" fill-opacity="0.01"><title>${esc(ser.name)} · ${esc(String(chart.x[i]))}: ${fmtFull(v)}</title></circle>`; });
+    });
+    chart.x.forEach((xl, i) => { if (i % labelEvery === 0 || i === n - 1) s += `<text x="${xp(i)}" y="${H - B + 18}" text-anchor="middle">${esc(numeric ? fmt(xs[i]) : xl)}</text>`; });
+  }
+  s += `<line x1="${L}" x2="${W - R}" y1="${y(lo)}" y2="${y(lo)}" stroke="#a8a29e"/>`;
+  s += `<text x="${L + iw / 2}" y="${H - 8}" text-anchor="middle">${esc(chart.xLabel || "")}</text>`;
+  s += `<text transform="translate(14 ${T + ih / 2}) rotate(-90)" text-anchor="middle">${esc(chart.yLabel || "")}</text></svg>`;
+  $("chart").innerHTML = s;
+  $("chartTitle").textContent = chart.title || "Chart";
+  $("legend").innerHTML = chart.series.length > 1 || chart.type === "bar" ? chart.series.map((ser, j) => `<span style="--c:${COLORS[j % 6]}">${esc(ser.name)}</span>`).join("") : "";
+}
+
+function render() {
+  try {
+    const r = SIM.calculate({ ...state });
+    $("cards").innerHTML = (r.cards || []).map(c => `<div class="card"><div class="l">${esc(c.label)}</div><div class="v">${esc(c.value)}</div>${c.note ? `<div class="n">${esc(c.note)}</div>` : ""}</div>`).join("");
+    if (r.chart) drawChart(r.chart);
+    $("takeaway").textContent = SIM.takeaway ? SIM.takeaway({ ...state }, r) : "";
+  } catch (e) {
+    $("chart").innerHTML = ""; $("legend").innerHTML = ""; $("takeaway").textContent = "";
+    $("cards").innerHTML = `<div class="error">Something in calculate() or takeaway() went wrong:\n${esc(e.message)}\n\nCopy this message into OpenCode and ask it to fix the problem.</div>`;
+  }
+  document.querySelectorAll(".input").forEach(el => { const u = el.dataset.unit || ""; el.querySelector(".val").textContent = state[el.dataset.id] + (u && u !== "%" ? " " + u : u); });
+  try { history.replaceState(null, "", "#" + new URLSearchParams(state).toString()); } catch (e) { /* some browsers limit how often this may be called */ }
+}
+
+function setup() {
+  const m = SIM.meta; document.title = m.title;
+  $("title").textContent = m.title; $("question").textContent = m.question;
+  $("platform").textContent = m.platform || "Meta-science simulation";
+  $("footer").textContent = "Built by " + (m.author || "a student") + " at the PolyU meta-science hackathon (December 2026). A teaching simulation: read the methods box and check the references.";
+  const fromUrl = new URLSearchParams(location.hash.slice(1));
+  SIM.inputs.forEach(inp => { const u = Number(fromUrl.get(inp.id)); const onGrid = Math.abs((u - inp.min) / inp.step - Math.round((u - inp.min) / inp.step)) < 1e-6; state[inp.id] = fromUrl.has(inp.id) && Number.isFinite(u) && u >= inp.min && u <= inp.max && onGrid ? u : inp.value; });
+  $("inputs").innerHTML = SIM.inputs.map(inp => `<div class="input" data-id="${esc(inp.id)}" data-unit="${esc(inp.unit || "")}"><label>${esc(inp.label)} <span class="val"></span></label><input type="range" min="${inp.min}" max="${inp.max}" step="${inp.step}" value="${state[inp.id]}" aria-label="${esc(inp.label)}">${inp.help ? `<div class="help">${esc(inp.help)}</div>` : ""}</div>`).join("");
+  document.querySelectorAll(".input input").forEach(el => el.addEventListener("input", () => { state[el.parentElement.dataset.id] = Number(el.value); document.querySelectorAll(".presets button").forEach(b => b.classList.remove("on")); $("presetNote").textContent = ""; render(); }));
+  $("presets").innerHTML = (SIM.presets || []).map((p, i) => `<button data-i="${i}">${esc(p.name)}</button>`).join("");
+  document.querySelectorAll(".presets button").forEach(b => b.addEventListener("click", () => {
+    const p = SIM.presets[b.dataset.i]; Object.assign(state, p.values);
+    document.querySelectorAll(".input").forEach(el => { el.querySelector("input").value = state[el.dataset.id]; });
+    document.querySelectorAll(".presets button").forEach(x => x.classList.toggle("on", x === b)); $("presetNote").textContent = p.note || ""; render();
+  }));
+  $("reset").addEventListener("click", () => {
+    SIM.inputs.forEach(inp => { state[inp.id] = inp.value; });
+    document.querySelectorAll(".input").forEach(el => { el.querySelector("input").value = state[el.dataset.id]; });
+    document.querySelectorAll(".presets button").forEach(x => x.classList.remove("on")); $("presetNote").textContent = ""; render();
+  });
+  const md = SIM.methodology || {};
+  $("method").innerHTML = `<p>${esc(md.how || "")}</p>` + (md.assumptions?.length ? `<p><b>Assumptions</b></p><ul>${md.assumptions.map(a => `<li>${esc(a)}</li>`).join("")}</ul>` : "") + (md.references?.length ? `<p><b>References</b></p><ul>${md.references.map(a => `<li>${esc(a)}</li>`).join("")}</ul>` : "");
+  render();
+}
+if (typeof document !== "undefined" && document.getElementById("title")) setup();
+</script>
+</body>
+</html>
