@@ -93,5 +93,6 @@
       $c("clNote").value = ""; await load(); status("Saved. " + $c("clStatus").textContent);
     } catch (err) { explain(err); }
   });
+  document.querySelectorAll(".input input").forEach(el => el.addEventListener("input", () => { if (onlyMine) refresh(); }));
   load();
 })();
